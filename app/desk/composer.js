@@ -174,6 +174,28 @@ export class Composer {
     return this.change(() => move(columns, index, delta))
   }
 
+  detailSelection() {
+    if (this.classic || !this.view) return []
+    return this.view.details
+      ?? this.draft.fields.filter(field =>
+        field.uses.includes('detail') && this.view.columns.includes(field.key)
+      ).map(field => field.key)
+  }
+
+  setDetails(keys) {
+    if (!this.view || this.classic) return false
+    const unique = [...new Set(keys)]
+    return this.change(() => { this.view.details = unique })
+  }
+
+  moveDetail(index, delta) {
+    if (!this.view || this.classic) return false
+    const details = this.view.details ?? this.detailSelection()
+    return this.change(() => {
+      if (move(details, index, delta)) this.view.details = details
+    })
+  }
+
   setActions(actions) {
     if (!this.view || actions.some(action => !allowedActions[this.view.kind].includes(action))) return false
     return this.updateView({ actions })

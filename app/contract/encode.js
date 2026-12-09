@@ -28,6 +28,7 @@ function viewDocument(view) {
     actions: [...view.actions],
     pageSize: view.pageSize
   }
+  if (view.details) record.details = [...view.details]
   if (view.kind === 'ledger') {
     record.groupBy = view.groupBy
     record.measure = { ...view.measure }

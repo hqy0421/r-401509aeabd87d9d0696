@@ -18,6 +18,7 @@ const viewRules = {
   title: '1–64 个可见字符，前后留白会被拒绝。',
   kind: 'sheet 是明细清单，ledger 是分组盘点。',
   columns: '只可引用具有 show 用途的已声明字段，同一列仅出现一次。',
+  details: '可选。单件查看独立许可的字段，须有 detail 用途，按声明次序显示；与表列互不影响。留空时沿用具备 detail 用途的可见列。',
   actions: '清单支持 filter、sort、inspect。盘点支持 filter、members、inspect。',
   pageSize: '每页记录数或分组数，1–12。',
   order: '清单的默认排序。必须启用 sort，且字段是有 order 用途的可见列。',
@@ -65,7 +66,7 @@ function readView(outline, parts) {
   const property = parts[2]
   if (property === 'actions') {
     if (kind === 'ledger') return '支持 filter、members、inspect。inspect 需要同时启用 members。'
-    if (kind === 'sheet') return '支持 filter、sort、inspect。每项操作需要至少一个符合用途的可见列。'
+    if (kind === 'sheet') return '支持 filter、sort、inspect。筛选和排序需要符合用途的可见列，inspect 需要 details 或可见列中至少一个 detail 字段。'
   }
   if (property === 'measure' && parts[3] === 'key') {
     if (outline.nodes.get(path + '/measure/op')?.value === 'count') {

@@ -46,7 +46,11 @@ export class ViewPolicy {
   }
 
   detailKeys() {
-    return this.permits('inspect') ? this.eligible('detail') : []
+    if (!this.permits('inspect')) return []
+    if (this.view.details) {
+      return this.view.details.filter(key => canUse(this.model.fields, key, 'detail'))
+    }
+    return this.eligible('detail')
   }
 
   summary() {

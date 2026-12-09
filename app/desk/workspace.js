@@ -2,6 +2,7 @@ import { Collection } from '../catalog/collection.js'
 import { reviewDocument } from '../contract/review.js'
 import { compareContracts, contractCard } from '../contract/footprint.js'
 import { PreviewSession } from '../preview/session.js'
+import { reconcileAccessions, reconcileDetail } from '../preview/reconcile.js'
 
 function unavailable(reason) {
   return { ok: false, reason }
@@ -92,6 +93,30 @@ export class Workspace {
       ok: true,
       name,
       changes: compareContracts(other.model, this.review.model)
+    }
+  }
+
+  reconcile(name, viewId, accession) {
+    if (!this.current()) return unavailable('请先审查当前草稿。')
+    const copy = this.vault.load(name)
+    if (!copy.ok) return copy
+    const other = reviewDocument(copy.entry.text)
+    if (!other.ok) return unavailable('存档的配置未通过契约检查。')
+    if (typeof accession !== 'string' || !accession) return unavailable('请选择要核对的登记号。')
+    const result = reconcileDetail(other.model, this.review.model, this.collection, viewId, accession)
+    return { ok: true, name, ...result }
+  }
+
+  reconcileViewIds(name) {
+    if (!this.current()) return { ids: [], accessions: [] }
+    const copy = this.vault.load(name)
+    if (!copy.ok) return { ids: [], accessions: [] }
+    const other = reviewDocument(copy.entry.text)
+    if (!other.ok) return { ids: [], accessions: [] }
+    const ids = new Set([...other.model.views.keys(), ...this.review.model.views.keys()])
+    return {
+      ids: [...ids],
+      accessions: reconcileAccessions(this.collection)
     }
   }
 

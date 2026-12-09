@@ -97,6 +97,10 @@ function fieldChanges(before, after) {
   return result
 }
 
+function effectiveDetails(model, view) {
+  return new ViewPolicy(model, view).detailKeys()
+}
+
 function viewChanges(before, after) {
   const ids = new Set([...before.views.keys(), ...after.views.keys()])
   const result = []
@@ -112,6 +116,9 @@ function viewChanges(before, after) {
       if (old[key] !== next[key]) changed.push(key)
     }
     if (!sameList(old.columns, next.columns, true)) changed.push('columns')
+    if (!sameList(effectiveDetails(before, old), effectiveDetails(after, next), true)) {
+      changed.push('details')
+    }
     if (!sameList(old.actions, next.actions, false)) changed.push('actions')
     if (old.order?.key !== next.order?.key || old.order?.direction !== next.order?.direction) {
       changed.push('order')

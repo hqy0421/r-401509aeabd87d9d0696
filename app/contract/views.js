@@ -1,4 +1,4 @@
-import { requireUse, canUse, readColumns } from './fields.js'
+import { requireUse, canUse, readColumns, readDetails } from './fields.js'
 import { addUnique } from './checks.js'
 
 const kinds = ['sheet', 'ledger']
@@ -38,8 +38,14 @@ function readLedger(row, view, fields, checks, path) {
 }
 
 function checkActions(view, fields, checks, path) {
-  const needs = [['filter', 'filter'], ['sort', 'order'], ['inspect', 'detail']]
-  for (const [action, use] of needs) {
+  const pairs = [['filter', 'filter'], ['sort', 'order']]
+  if (view.actions.includes('inspect')) {
+    const pool = view.details ?? view.columns
+    if (!pool.some(key => canUse(fields, key, 'detail'))) {
+      checks.issue(path + '/actions', 'empty-action', 'inspect has no eligible detail field.')
+    }
+  }
+  for (const [action, use] of pairs) {
     if (!view.actions.includes(action)) continue
     if (!view.columns.some(key => canUse(fields, key, use))) {
       checks.issue(path + '/actions', 'empty-action', action + ' has no eligible column.')
@@ -54,7 +60,7 @@ export function readViews(value, fields, checks) {
     const path = '/views/' + index
     const isLedger = row?.kind === 'ledger'
     const required = isLedger ? [...common, 'groupBy', 'measure'] : common
-    const optional = isLedger ? [] : ['order']
+    const optional = isLedger ? ['details'] : ['order', 'details']
     if (!checks.record(row, path, required, optional)) continue
     const kind = checks.choice(row.kind, path + '/kind', kinds)
     if (!kind) continue
@@ -63,7 +69,10 @@ export function readViews(value, fields, checks) {
     const columns = readColumns(row.columns, path + '/columns', fields, checks)
     const actions = checks.choices(row.actions, path + '/actions', isLedger ? ledgerActions : sheetActions)
     const pageSize = checks.integer(row.pageSize, path + '/pageSize', 1, 12)
-    let view = { id, title, columns, actions, pageSize, kind, order: null }
+    let view = { id, title, columns, actions, pageSize, kind, order: null, details: null }
+    if (Object.hasOwn(row, 'details')) {
+      view.details = readDetails(row.details, path + '/details', fields, checks)
+    }
     checkActions(view, fields, checks, path)
     if (isLedger) view = readLedger(row, view, fields, checks, path)
     else if (Object.hasOwn(row, 'order')) view.order = readOrder(row.order, path + '/order', view, fields, checks)

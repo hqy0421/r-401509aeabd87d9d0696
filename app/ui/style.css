@@ -138,8 +138,23 @@ summary { cursor: pointer; color: #32593e; }
   background: #edf0e9;
   padding: .8rem;
 }
+.reconcile { margin-top: 1rem; border-top: 1px dashed #c2ccbb; padding-top: .8rem; }
+.reconcile-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+  margin-top: .8rem;
+}
+.reconcile-side {
+  border: 1px solid #c8d3c6;
+  border-radius: .35rem;
+  padding: .7rem .9rem;
+  background: #f7f9f2;
+  min-width: 0;
+}
 @media (max-width: 850px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .document { min-height: 16rem; height: 35vh; }
   .masthead { flex-wrap: wrap; gap: .2rem .8rem; }
+  .reconcile-grid { grid-template-columns: minmax(0, 1fr); }
 }

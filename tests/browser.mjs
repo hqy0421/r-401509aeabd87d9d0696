@@ -166,6 +166,70 @@ try {
   assert.deepEqual(library, { count: 1, rejected: 'rejected', restored: 'ready' })
   checked()
 
+  const reconciliation = await cdp.run(async () => {
+    const click = text => [...document.querySelectorAll('button')].find(button => button.textContent === text).click()
+    const waitFrames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    document.querySelector('[data-tab=preview]').click()
+    document.querySelector('#activate').click()
+    await waitFrames()
+    document.querySelector('[data-inspect=A01]').click()
+    document.querySelector('[data-tab=copies]').click()
+    const name = document.querySelector('[aria-label="存档名称"]')
+    name.value = '核对基线'
+    click('保存副本')
+    const editor = document.querySelector('#document')
+    const doc = JSON.parse(editor.value)
+    const sheet = doc.views.find(view => view.id === 'register')
+    sheet.columns = sheet.columns.filter(key => key !== 'weight')
+    sheet.details = ['accession', 'name', 'zone', 'pieces', 'weight']
+    editor.value = JSON.stringify(doc, null, 2)
+    editor.dispatchEvent(new InputEvent('input', { bubbles: true }))
+    document.querySelector('#review').click()
+    document.querySelector('[data-tab=preview]').click()
+    await waitFrames()
+    document.querySelector('#activate').click()
+    await waitFrames()
+    document.querySelector('[data-inspect=A01]').click()
+    const focusedAfterActivate = document.querySelector('[aria-label="单件查看"]').innerText
+    const viewAfterActivate = document.querySelector('#view').value
+    document.querySelector('[data-tab=copies]').click()
+    await waitFrames()
+    const targetRow = [...document.querySelectorAll('.library tbody tr')]
+      .find(tr => tr.cells[0].textContent === '核对基线')
+    targetRow.querySelector('button:nth-child(2)').click()
+    await waitFrames()
+    const viewChange = [...document.querySelectorAll('.comparison tbody tr')]
+      .find(tr => tr.cells[0].textContent === 'register').innerText
+    const sidesBefore = [...document.querySelectorAll('.reconcile-side')].length
+    const select = document.querySelector('.reconcile select')
+    const itemPick = [...document.querySelectorAll('.reconcile select')][1]
+    itemPick.value = 'A01'
+    itemPick.dispatchEvent(new Event('change'))
+    click('并看详情')
+    const after = [...document.querySelectorAll('.reconcile-side')].map(card => card.innerText)
+    document.querySelector('[data-tab=preview]').click()
+    return {
+      viewChange,
+      sidesBefore,
+      selectValue: select.value,
+      archive: after[0],
+      draft: after[1],
+      previewStillFocused: document.querySelector('[aria-label="单件查看"]').innerText === focusedAfterActivate,
+      previewView: document.querySelector('#view').value,
+      sheetColumns: [...document.querySelectorAll('#preview thead th')].map(th => th.textContent)
+    }
+  })
+  assert.match(reconciliation.viewChange, /表列/)
+  assert.ok(!reconciliation.viewChange.includes('单件字段'))
+  assert.equal(reconciliation.sidesBefore, 2)
+  assert.equal(reconciliation.selectValue, 'register')
+  assert.match(reconciliation.archive, /实测重量\s+380 克/)
+  assert.match(reconciliation.draft, /实测重量\s+380 克/)
+  assert.equal(reconciliation.previewStillFocused, true)
+  assert.equal(reconciliation.previewView, 'register')
+  assert.ok(!reconciliation.sheetColumns.includes('实测重量'))
+  checked()
+
   const composed = await cdp.run(() => {
     document.querySelector('[data-tab=composer]').click()
     const click = text => [...document.querySelectorAll('button')].find(button => button.textContent === text).click()

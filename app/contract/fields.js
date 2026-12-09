@@ -54,3 +54,15 @@ export function readColumns(raw, path, fields, checks) {
   }
   return result
 }
+
+export function readDetails(raw, path, fields, checks) {
+  const items = checks.list(raw, path, 1, fieldKeys().length)
+  const result = []
+  for (const [index, key] of items.entries()) {
+    const at = path + '/' + index
+    if (!requireUse(fields, key, 'detail', at, checks)) continue
+    if (result.includes(key)) checks.issue(at, 'repeat-detail', 'Detail field already selected.')
+    else result.push(key)
+  }
+  return result
+}

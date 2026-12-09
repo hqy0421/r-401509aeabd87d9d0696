@@ -1,31 +1,32 @@
-import { action, element, facts, heading, makeTable, notice, rowOf } from './elements.js'
+import { action, element, facts, heading, makeTable, notice, rowOf, selectField } from './elements.js'
 
-function changeRows(items) {
-  return items.map(item => {
-    const labels = { added: '新增', removed: '移除', edited: '修改' }
-    return [item.key, labels[item.kind], item.changed.join('、') || '整项']
-  })
+const changeLabels = {
+  added: '新增', removed: '移除', edited: '修改',
+  title: '标题', kind: '类型', pageSize: '每页', groupBy: '分组字段',
+  columns: '表列', details: '单件字段', actions: '允许操作',
+  order: '默认次序', measure: '盘点口径'
 }
 
-function comparison(result) {
-  const body = element('div', 'comparison')
-  body.append(heading(3, '从“' + result.name + '”到当前草稿'))
-  const { fields, views, properties, impacted } = result.changes
-  if (!fields.length && !views.length && !properties.length) {
-    body.append(notice('两份配置的生效契约一致。'))
-    return body
+function changeRows(items) {
+  return items.map(item => [
+    item.key,
+    changeLabels[item.kind] ?? item.kind,
+    item.changed.map(key => changeLabels[key] ?? key).join('、') || '整项'
+  ])
+}
+
+function sideCard(title, side) {
+  const card = element('article', 'reconcile-side')
+  card.append(heading(4, title))
+  if (!side.available) {
+    card.append(notice(side.reason, true))
+    return card
   }
-  if (properties.length) {
-    body.append(makeTable(['属性', '存档', '草稿'], properties.map(item => [item.key, item.before, item.after])))
-  }
-  if (fields.length) {
-    body.append(heading(4, '字段变化'), makeTable(['字段', '状态', '内容'], changeRows(fields)))
-  }
-  if (views.length) {
-    body.append(heading(4, '视图变化'), makeTable(['视图', '状态', '内容'], changeRows(views)))
-  }
-  if (impacted.length) body.append(element('p', 'hint', '涉及视图：' + impacted.join('、')))
-  return body
+  card.append(
+    element('p', 'hint', '视图：' + side.viewTitle),
+    facts(side.cells.map(cell => [cell.label, cell.text]))
+  )
+  return card
 }
 
 export class LibraryPanel {
@@ -45,6 +46,7 @@ export class LibraryPanel {
     this.root.append(heading(2, '本地副本'), rowOf(this.name, this.save), this.message, this.list, this.body)
     this.lastRevision = null
     this.lastReady = null
+    this.comparison = null
     this.refresh()
   }
 
@@ -79,10 +81,79 @@ export class LibraryPanel {
     )
   }
 
+  reconcilePanel() {
+    const { name } = this.comparison
+    const options = this.workspace.reconcileViewIds(name)
+    const panel = element('div', 'reconcile')
+    panel.append(heading(4, '逐件核对（存档与现行草稿）'))
+    if (!options.ids.length || !options.accessions.length) {
+      panel.append(notice('存档无法读取，暂不能核对。', true))
+      return panel
+    }
+    const fallbackView = this.workspace.preview?.view?.id ?? this.workspace.review.model.start
+    const selectedView = options.ids.includes(fallbackView)
+      ? fallbackView
+      : this.workspace.review.model.start
+    const draftViews = this.workspace.review.model.views
+    const viewOptions = options.ids.map(id => {
+      const view = draftViews.get(id)
+      return { value: id, label: view ? view.title : id + '（仅存档）' }
+    })
+    const viewSelect = selectField('核对视图', viewOptions, selectedView)
+    const focused = this.workspace.preview?.selected
+    const firstAccession = options.accessions.includes(focused) ? focused : options.accessions[0]
+    const itemSelect = selectField('登记号', options.accessions.map(id => ({ value: id, label: id })), firstAccession)
+    const show = () => {
+      const result = this.workspace.reconcile(name, viewSelect.input.value, itemSelect.input.value)
+      if (!result.ok) {
+        this.notify(result)
+        return
+      }
+      const grid = element('div', 'reconcile-grid')
+      grid.append(
+        sideCard('存档 · ' + name, result.before),
+        sideCard('现行草稿', result.after)
+      )
+      const existing = panel.querySelector('.reconcile-grid')
+      if (existing) existing.replaceWith(grid)
+      else panel.append(grid)
+    }
+    const apply = action('并看详情', show)
+    apply.id = 'reconcile-apply'
+    panel.append(rowOf(viewSelect.wrap, itemSelect.wrap, apply))
+    show()
+    return panel
+  }
+
+  renderComparison(result) {
+    const body = element('div', 'comparison')
+    body.append(heading(3, '从“' + result.name + '”到当前草稿'))
+    const { fields, views, properties } = result.changes
+    if (!fields.length && !views.length && !properties.length) {
+      body.append(notice('两份配置的生效契约一致。'))
+    }
+    if (properties.length) {
+      body.append(makeTable(['属性', '存档', '草稿'], properties.map(item => [item.key, item.before, item.after])))
+    }
+    if (fields.length) {
+      body.append(heading(4, '字段变化'), makeTable(['字段', '状态', '内容'], changeRows(fields)))
+    }
+    if (views.length) {
+      body.append(heading(4, '视图变化'), makeTable(['视图', '状态', '内容'], changeRows(views)))
+    }
+    body.append(this.reconcilePanel())
+    return body
+  }
+
   compare(name) {
     const result = this.workspace.compare(name)
-    if (result.ok) this.body.replaceChildren(comparison(result))
-    else this.notify(result)
+    if (result.ok) {
+      this.comparison = result
+      this.body.replaceChildren(this.renderComparison(result))
+    } else {
+      this.comparison = null
+      this.notify(result)
+    }
   }
 
   load(name) {
@@ -130,6 +201,7 @@ export class LibraryPanel {
     this.save.disabled = !ready
     if (force || revision !== this.lastRevision || ready !== this.lastReady) {
       this.body.replaceChildren()
+      this.comparison = null
       this.showList()
     }
     this.lastRevision = revision

@@ -37,6 +37,26 @@ function eligible(composer, use, visibleOnly) {
     .map(field => ({ value: field.key, label: field.label }))
 }
 
+function detailsOf(composer, update) {
+  const body = element('section', 'form-block')
+  const choices = eligible(composer, 'detail', false)
+  if (!choices.length) {
+    body.append(heading(4, '单件查看字段'), element('p', 'hint', '没有字段声明“单件字段”用途。'))
+    return body
+  }
+  const selected = composer.detailSelection()
+  const checks = checkGroup('单件查看字段（与表列独立）', choices, selected, values => {
+    composer.setDetails(values)
+    update()
+  })
+  const reorder = reorderList(selected, key => labelFor(composer, key), (index, delta) => {
+    composer.moveDetail(index, delta)
+    update()
+  })
+  body.append(checks, heading(4, '单件字段次序'), reorder)
+  return body
+}
+
 function orderForm(composer, update) {
   const group = element('div', 'form-block')
   const order = composer.view.order
@@ -147,6 +167,7 @@ export function viewForm(composer, update) {
   const columns = disclosure('视图列与次序', columnsOf(composer, update))
   columns.open = true
   body.append(columns)
+  body.append(detailsOf(composer, update))
   if (view.kind === 'ledger') body.append(metricForm(composer, update))
   else body.append(orderForm(composer, update))
   return body
